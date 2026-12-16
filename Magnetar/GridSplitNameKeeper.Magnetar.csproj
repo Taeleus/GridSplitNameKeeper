@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>GridSplitNameKeeper</AssemblyName>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ServerPlugin/**/*.cs" />
+    <Reference Include="PluginSdk" HintPath="$(PluginSdkDll)" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(HarmonyDll)" Private="false" />
+    <Reference Include="Sandbox.Common" HintPath="$(Dedicated64)/Sandbox.Common.dll" Private="false" />
+    <Reference Include="Sandbox.Game" HintPath="$(Dedicated64)/Sandbox.Game.dll" Private="false" />
+    <Reference Include="SpaceEngineers.Game" HintPath="$(Dedicated64)/SpaceEngineers.Game.dll" Private="false" />
+    <Reference Include="VRage" HintPath="$(Dedicated64)/VRage.dll" Private="false" />
+    <Reference Include="VRage.Game" HintPath="$(Dedicated64)/VRage.Game.dll" Private="false" />
+    <Reference Include="VRage.Library" HintPath="$(Dedicated64)/VRage.Library.dll" Private="false" />
+    <Reference Include="VRage.Math" HintPath="$(Dedicated64)/VRage.Math.dll" Private="false" />
+    <Reference Include="VRage.Network" HintPath="$(Dedicated64)/VRage.Network.dll" Private="false" />
+    <None Update="GridSplitNameKeeper.xml" CopyToOutputDirectory="PreserveNewest" TargetPath="GridSplitNameKeeper.dll.xml" />
+  </ItemGroup>
+  <Target Name="ValidateGameReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(Dedicated64)/Sandbox.Game.dll')" Text="Set Dedicated64 to the installed server game assembly directory." />
+    <Error Condition="!Exists('$(PluginSdkDll)')" Text="Set PluginSdkDll to the installed Magnetar PluginSdk.dll." />
+    <Error Condition="!Exists('$(HarmonyDll)')" Text="Set HarmonyDll to the installed Magnetar 0Harmony.dll." />
+  </Target>
+</Project>
