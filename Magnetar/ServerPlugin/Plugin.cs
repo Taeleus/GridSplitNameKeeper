@@ -18,6 +18,7 @@ namespace GridSplitNameKeeper.Magnetar
         internal static readonly Logger Log = Logger.Create("GridSplitNameKeeper");
         internal static Plugin Instance { get; private set; }
         public Settings PluginConfig { get; private set; }
+        private ConfigPersistence persistence;
         internal volatile bool Paused;
         private bool ready;
         private string configPath;
@@ -32,8 +33,7 @@ namespace GridSplitNameKeeper.Magnetar
             {
                 configPath = Path.Combine(MyFileSystem.UserDataPath, "Storage", "GridSplitNameKeeper.Magnetar.xml");
                 PluginConfig = ConfigStorage.LoadXml<Settings>(configPath);
-                if (!File.Exists(configPath))
-                    ConfigStorage.SaveXml(PluginConfig, configPath);
+                persistence = new ConfigPersistence(PluginConfig, configPath);
                 // Match the game method by name AND leading parameter types/names.
                 // A missing or ambiguous target is a hard compatibility failure.
                 var matches = typeof(MyCubeGrid).GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
@@ -86,6 +86,8 @@ namespace GridSplitNameKeeper.Magnetar
 
         public void Dispose()
         {
+            persistence?.Dispose();
+            persistence = null;
             ready = false;
             Paused = true;
             Instance = null;

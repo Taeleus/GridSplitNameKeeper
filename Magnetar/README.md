@@ -55,3 +55,7 @@ Uses a Harmony prefix/postfix on MyCubeGrid.MoveBlocks with signature validation
 - Disable the plugin in the profile and restart to roll back.
 
 This is a development candidate, not a runtime-qualified release. The game method is private and may change. The port fails initialization on absent/ambiguous signatures, but only an actual server test proves the patch behavior.
+
+## Configuration persistence update
+
+On regular servers, configuration changes delivered by Quasar through SDK property setters are now saved immediately to the existing local XML file using ConfigStorage. Startup logs identify the file path; edits log `Configuration saved to ...`. Failed saves are logged and retried on the next change or orderly disposal. In canonical managed mode, the deployment owns configuration and the plugin does not write local XML. Existing values that were lost before this update must be entered again. Test by changing a setting, confirming the save log, restarting, and checking the value. This change does not alter plugin IDs, defaults, or operational policy. Compilation and restart persistence require validation on the installed server.
