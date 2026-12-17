@@ -17,7 +17,7 @@ namespace GridSplitNameKeeper.Magnetar
             var plugin = Plugin.Instance;
             if (plugin == null) return "Plugin unavailable.";
             plugin.Paused = !enable;
-            if (!enable) SplitPatch.Clear();
+            if (!enable) { plugin.InvalidatePendingCleanup(); SplitPatch.Clear(); }
             return plugin.Status + ". Persistent settings are managed in Quasar (or XML for standalone).";
         }
     }

@@ -5,7 +5,7 @@
   <FriendlyName>Grid Split Name Keeper (Magnetar)</FriendlyName>
   <Author>N1Ran / Taeleus</Author>
   <Tooltip>Preserve split-grid names and optionally remove small split debris.</Tooltip>
-  <Description>Local server-only Magnetar port. Cleanup is disabled and dry-run is enabled by default.</Description>
+  <Description>Server-only Magnetar port with split-grid name inheritance and optional detached-debris cleanup. Never deletes the original grid. Cockpit, remote-control and landing gear protections default on. Cleanup disabled and dry-run enabled by default.</Description>
   <SourceDirectories><Directory>ServerPlugin</Directory></SourceDirectories>
   <Runtimes>CLR,CoreCLR</Runtimes>
   <Platforms>Windows,Linux</Platforms>

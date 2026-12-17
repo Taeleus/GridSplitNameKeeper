@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.ComponentModel;
+using System.Threading;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -19,6 +21,10 @@ namespace GridSplitNameKeeper.Magnetar
         internal static Plugin Instance { get; private set; }
         public Settings PluginConfig { get; private set; }
         private ConfigPersistence persistence;
+        private long policyRevision;
+        internal long PolicyRevision => Interlocked.Read(ref policyRevision);
+        private void OnPolicyChanged(object sender, PropertyChangedEventArgs args) => Interlocked.Increment(ref policyRevision);
+        internal void InvalidatePendingCleanup() => Interlocked.Increment(ref policyRevision);
         internal volatile bool Paused;
         private bool ready;
         private string configPath;
@@ -33,6 +39,7 @@ namespace GridSplitNameKeeper.Magnetar
             {
                 configPath = Path.Combine(MyFileSystem.UserDataPath, "Storage", "GridSplitNameKeeper.Magnetar.xml");
                 PluginConfig = ConfigStorage.LoadXml<Settings>(configPath);
+                PluginConfig.PropertyChanged += OnPolicyChanged;
                 persistence = new ConfigPersistence(PluginConfig, configPath);
                 // Match the game method by name AND leading parameter types/names.
                 // A missing or ambiguous target is a hard compatibility failure.
@@ -82,10 +89,15 @@ namespace GridSplitNameKeeper.Magnetar
         internal bool Active => ready && !Paused && PluginConfig != null && PluginConfig.Enable;
         internal string Status => "Enabled=" + Active + ", config enabled=" + PluginConfig.Enable
             + ", paused=" + Paused + ", cleanup=" + PluginConfig.CleanSplits
-            + ", dry-run=" + PluginConfig.DryRun + ", threshold=" + PluginConfig.SplitThreshold;
+            + ", dry-run=" + PluginConfig.DryRun + ", threshold=" + PluginConfig.SplitThreshold
+            + ", detached-only=true, protect cockpits=" + PluginConfig.ProtectCockpits
+            + ", protect remote controls=" + PluginConfig.ProtectRemoteControls
+            + ", protect landing gear=" + PluginConfig.ProtectLandingGearAttachments;
 
         public void Dispose()
         {
+            if (PluginConfig != null) PluginConfig.PropertyChanged -= OnPolicyChanged;
+            InvalidatePendingCleanup();
             persistence?.Dispose();
             persistence = null;
             ready = false;

@@ -1,8 +1,12 @@
 # GridSplitNameKeeper — Magnetar development port
 
-Original plugin by N1Ran. This server-only port is isolated from the original Torch project. No upstream release or MagnetarHub registration is intended. The upstream repository has no explicit license; do not redistribute the port outside your own permitted use without checking the author's permissions.
+Original plugin by N1Ran. This server-only port is isolated from the original Torch project. The port is distributed through TaeHub for the operator's use; no official MagnetarHub registration is intended. The upstream repository has no explicit license; do not redistribute the port outside your own permitted use without checking the author's permissions.
 
-## Local installation (recommended first test)
+## TaeHub installation
+
+Register `Taeleus/TaeHub` (branch `main`) in Quasar, select Grid Split Name Keeper (Magnetar), and restart. Use a disposable world and DryRun=true before enabling deletion. Preserve a backup of the world and XML settings before upgrading.
+
+## Local development installation
 
 Magnetar can compile a development-folder plugin itself against its installed game/runtime. No separate .NET SDK or Pulsar client plugin is required for this path.
 
@@ -35,13 +39,16 @@ Copy only `GridSplitNameKeeper.dll` and `GridSplitNameKeeper.dll.xml` from the m
 - CleanSplits: false
 - SplitThreshold: 0 (set a positive maximum to consider debris)
 - DryRun: true
+- ProtectCockpits: true (all cockpit/seat blocks, not only occupied ones)
+- ProtectRemoteControls: true (even damaged or unpowered)
+- ProtectLandingGearAttachments: true (both directions of landing gear links and own locked gear)
 - IgnoreBlockList: empty (exact type/subtype matches, case-insensitive)
 
 Use Quasar configuration to persist settings in a managed deployment; standalone XML is under the server's Storage directory as GridSplitNameKeeper.Magnetar.xml. Edit standalone XML while stopped and restart. Old Torch XML is not migrated automatically. The admin command `!gsnk enable false` pauses the current process and clears pending work, and `!gsnk enable true` clears that pause (cannot override persistent Enable=false). `!gsnk status` reports effective settings. No in-place reload command: managed configuration is deployment-owned.
 
 ## Differences from Torch
 
-Uses a Harmony prefix/postfix on MyCubeGrid.MoveBlocks with signature validation. Only moves into an empty grid qualify. Naming occurs after 120 plugin update ticks; no global grid scans. Cleanup is opt-in, dry-run by default, and limited to the smaller fragment (equal sizes are excluded). Checks the same live grid references, unchanged candidate block membership, survivor still larger, physical isolation, protected block list and seated pilots before sending a close request. Skips renaming when another name was assigned during the delay. Work is bounded and cleared across sessions. The original numeric naming convention can produce duplicate names when a grid repeatedly splits, as in the Torch version.
+Uses a Harmony prefix/postfix on MyCubeGrid.MoveBlocks with signature validation. Only moves into an empty grid qualify. Naming occurs after 120 plugin update ticks; no global grid scans. Cleanup is opt-in, dry-run by default, and limited to the newly detached destination grid, and only when it is strictly smaller than the original grid (equal sizes are excluded). The original source grid is never a deletion candidate, regardless of size. Checks the same live grid references, unchanged candidate block membership, survivor still larger, physical isolation, landing gear isolation, protected block list, cockpit/remote-control presence and seated pilots before sending a close request. Skips renaming when another name was assigned during the delay. Work is bounded and cleared across sessions. Any SDK configuration change invalidates already queued cleanup (including dry-run toggles); naming may still proceed. The original numeric naming convention can produce duplicate names when a grid repeatedly splits, as in the Torch version.
 
 ## Qualification checklist — not yet executed
 
@@ -58,4 +65,12 @@ This is a development candidate, not a runtime-qualified release. The game metho
 
 ## Configuration persistence update
 
-On regular servers, configuration changes delivered by Quasar through SDK property setters are now saved immediately to the existing local XML file using ConfigStorage. Startup logs identify the file path; edits log `Configuration saved to ...`. Failed saves are logged and retried on the next change or orderly disposal. In canonical managed mode, the deployment owns configuration and the plugin does not write local XML. Existing values that were lost before this update must be entered again. Test by changing a setting, confirming the save log, restarting, and checking the value. This change does not alter plugin IDs, defaults, or operational policy. Compilation and restart persistence require validation on the installed server.
+On regular servers, configuration changes delivered by Quasar through SDK property setters are now saved immediately to the existing local XML file using ConfigStorage. Startup logs identify the file path; edits log `Configuration saved to ...`. Failed saves are logged and retried on the next change or orderly disposal. In canonical managed mode, the deployment owns configuration and the plugin does not write local XML. Existing values that were lost before this update must be entered again. Test by changing a setting, confirming the save log, restarting, and checking the value. This change does not alter plugin IDs, defaults, or operational policy. The previous build's restart persistence was confirmed by the operator; the new safety build requires compilation and live validation.
+
+## Safety update and rollback
+
+The original grid protection is mandatory, not a toggle. If the original grid becomes the small piece it survives; the larger newly detached grid also survives. This deliberately favors false negatives over destructive cleanup. Even with the added protections, an unoccupied fragment without a control block can be valuable; the plugin cannot infer intent. Keep DryRun enabled until tested. Existing settings are preserved, and the three new options default to true. No new option permits deleting the original grid.
+
+Rollback reference: `e400bb7855fc668e248a853c21d82fcf79479811` (branch `rollback-gsnk-pre-safety`). To roll back this plugin only, set the TaeHub manifest's Commit to that SHA, refresh and restart; use CleanSplits=false or DryRun=true before doing so, since the older code can delete the original grid. Rollback cannot restore deleted grids; restore from a world backup. The original Torch branch is unchanged.
+
+Additional acceptance tests: original smaller than new; newly detached smaller; equal-size; intact, damaged and occupied cockpit; remote control; locked gear on either grid (and voxel); change DryRun or threshold during the delay; pause and resume. Run the standalone policy assertions via `dotnet run --project Magnetar/Tests/PolicyTests.csproj`. These tests do not exercise the game APIs.

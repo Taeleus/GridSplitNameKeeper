@@ -30,12 +30,13 @@ namespace GridSplitNameKeeper.Magnetar
         {
             internal MySession Session;
             internal string ParentName;
+            internal long PolicyRevision;
         }
 
         private sealed class Work
         {
             internal MySession Session;
-            internal long Due;
+            internal long Due, PolicyRevision;
             internal MyCubeGrid From, To, Candidate, Survivor;
             internal string ParentName, InitialName;
             internal HashSet<MySlimBlock> CandidateBlocks;
@@ -51,7 +52,7 @@ namespace GridSplitNameKeeper.Magnetar
                 if (plugin == null || !plugin.Active || !Sync.IsServer || world == null
                     || !Open(__0) || !Open(__1) || ReferenceEquals(__0, __1)
                     || __1.BlocksCount != 0) return;
-                __state = new SplitState { Session = world, ParentName = __0.DisplayName };
+                __state = new SplitState { Session = world, ParentName = __0.DisplayName, PolicyRevision = plugin.PolicyRevision };
             }
             catch (Exception ex) { Plugin.Log.Error("Split prefix ignored after error.", ex); }
         }
@@ -68,17 +69,16 @@ namespace GridSplitNameKeeper.Magnetar
                 var work = new Work
                 {
                     Session = __state.Session, From = __0, To = __1,
-                    ParentName = __state.ParentName, InitialName = __1.DisplayName
+                    ParentName = __state.ParentName, InitialName = __1.DisplayName, PolicyRevision = __state.PolicyRevision
                 };
-                if (cfg.CleanSplits && cfg.SplitThreshold > 0 && __0.BlocksCount != __1.BlocksCount)
+                // Never queue the original grid for deletion, even when smaller.
+                // Only the empty-before-MoveBlocks target can be a candidate.
+                if (cfg.CleanSplits && work.PolicyRevision == plugin.PolicyRevision
+                    && CleanupPolicy.IsDetachedCandidate(__0.BlocksCount, __1.BlocksCount, cfg.SplitThreshold))
                 {
-                    var smaller = __0.BlocksCount < __1.BlocksCount ? __0 : __1;
-                    if (smaller.BlocksCount > 0 && smaller.BlocksCount <= cfg.SplitThreshold)
-                    {
-                        work.Candidate = smaller;
-                        work.Survivor = ReferenceEquals(smaller, __0) ? __1 : __0;
-                        work.CandidateBlocks = new HashSet<MySlimBlock>(smaller.GetBlocks());
-                    }
+                    work.Candidate = __1;
+                    work.Survivor = __0;
+                    work.CandidateBlocks = new HashSet<MySlimBlock>(__1.GetBlocks());
                 }
                 if (work.Candidate == null && (!cfg.KeepSplitName || __1.BlocksCount <= cfg.RenameGridBlockMin)) return;
                 lock (Gate)
@@ -135,14 +135,15 @@ namespace GridSplitNameKeeper.Magnetar
         {
             var cfg = plugin.PluginConfig;
             bool deletedTarget = false;
-            if (cfg.CleanSplits && cfg.SplitThreshold > 0 && Eligible(work, cfg))
+            if (cfg.CleanSplits && work.PolicyRevision == plugin.PolicyRevision && Eligible(work, cfg))
             {
                 if (cfg.DryRun)
                     Plugin.Log.Info("DRY RUN: would close " + work.Candidate.DisplayName + " (" + work.Candidate.BlocksCount + " blocks, ID " + work.Candidate.EntityId + ")");
                 else
                 {
                     // Revalidate immediately before issuing the close request.
-                    if (!plugin.Active || !cfg.CleanSplits || cfg.DryRun) return;
+                    if (!plugin.Active || !cfg.CleanSplits || cfg.DryRun
+                        || work.PolicyRevision != plugin.PolicyRevision || !Eligible(work, cfg)) return;
                     work.Candidate.SendGridCloseRequest();
                     deletedTarget = ReferenceEquals(work.Candidate, work.To);
                     Plugin.Log.Info("Requested close of split debris ID " + work.Candidate.EntityId);
@@ -161,9 +162,10 @@ namespace GridSplitNameKeeper.Magnetar
         private static bool Eligible(Work work, Settings cfg)
         {
             var grid = work.Candidate;
-            if (!Live(grid) || !Live(work.Survivor) || work.CandidateBlocks == null
-                || grid.BlocksCount <= 0 || grid.BlocksCount > cfg.SplitThreshold
-                || grid.BlocksCount >= work.Survivor.BlocksCount
+            if (!ReferenceEquals(grid, work.To) || ReferenceEquals(grid, work.From)
+                || !ReferenceEquals(work.Survivor, work.From)
+                || !Live(grid) || !Live(work.Survivor) || work.CandidateBlocks == null
+                || !CleanupPolicy.IsDetachedCandidate(work.Survivor.BlocksCount, grid.BlocksCount, cfg.SplitThreshold)
                 || grid.BlocksCount != work.CandidateBlocks.Count
                 || !work.CandidateBlocks.SetEquals(grid.GetBlocks())) return false;
             // A detached fragment must not be connected to any other physical
@@ -173,10 +175,23 @@ namespace GridSplitNameKeeper.Magnetar
             var linked = new List<IMyCubeGrid>();
             groups.GetGroup(grid, GridLinkTypeEnum.Physical, linked);
             if (linked.Count != 1 || !ReferenceEquals(linked[0], grid)) return false;
+            if (cfg.ProtectLandingGearAttachments)
+            {
+                // NoContactDamage includes landing gear links in either direction,
+                // including a different grid's gear locked to this fragment.
+                linked.Clear();
+                groups.GetGroup(grid, GridLinkTypeEnum.NoContactDamage, linked);
+                if (linked.Count != 1 || !ReferenceEquals(linked[0], grid)) return false;
+            }
             var protectedIds = new HashSet<string>(cfg.IgnoreBlockList ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
             foreach (var block in grid.GetBlocks())
             {
                 if (block.FatBlock is MyShipController controller && controller.Pilot != null) return false;
+                // Protect even damaged/unpowered control blocks: function can be restored.
+                if (cfg.ProtectCockpits && block.FatBlock is Sandbox.ModAPI.IMyCockpit) return false;
+                if (cfg.ProtectRemoteControls && block.FatBlock is Sandbox.ModAPI.IMyRemoteControl) return false;
+                // Covers own gear locked to voxels as well as grid attachments.
+                if (cfg.ProtectLandingGearAttachments && block.FatBlock is SpaceEngineers.Game.ModAPI.Ingame.IMyLandingGear gear && gear.IsLocked) return false;
                 var id = block.BlockDefinition.Id;
                 var type = id.TypeId.ToString();
                 const string prefix = "MyObjectBuilder_";
